@@ -1,0 +1,29 @@
+#!/bin/sh
+# commit-msg hook — enforces Conventional Commits on every commit.
+# Self-contained (no external dependency) so it works immediately after clone.
+# The repo also ships commitlint.config.js for tooling/CI reference.
+
+commit_msg_file="$1"
+
+# Use the first non-comment line as the subject (git strips '#' comment lines
+# from the final message, but the hook still sees them).
+subject=$(grep -v '^#' "$commit_msg_file" | head -n 1)
+
+# Let git-generated merge / revert messages through untouched.
+case "$subject" in
+  Merge\ *)  exit 0 ;;
+  Revert\ *) exit 0 ;;
+esac
+
+# <type>(<scope>)?(!)?: <subject>
+pattern='^(feat|fix|perf|docs|style|refactor|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?!?: .+'
+
+if ! echo "$subject" | grep -Eq "$pattern"; then
+  echo "Commit message rejected: does not follow Conventional Commits."
+  echo "Expected: <type>(<scope>)?(!)?: <subject>"
+  echo "  types : feat fix perf docs style refactor test build ci chore revert"
+  echo "  scope : optional, e.g. (core) (cli) (ci) (repo)"
+  echo "  example: feat(core): add retry backoff for 429 responses"
+  echo "Your message was: $subject"
+  exit 1
+fi

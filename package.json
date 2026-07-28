@@ -29,6 +29,7 @@
     "review": "node scripts/review.js",
     "changelog": "node scripts/changelog.js",
     "release": "node scripts/release.js",
+    "prepare": "git config core.hooksPath .githooks || true",
     "prepublishOnly": "node scripts/build-lib.js && node scripts/build-cli.js"
   },
   "keywords": [
@@ -51,6 +52,5 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/GuoSirius/loadforge.git"
-  },
-  "prepublishOnly": "node scripts/build-lib.js"
+  }
 }
