@@ -38,11 +38,14 @@ function git(cmd, capture = false) {
 }
 
 function gitCommit(msg) {
-  execSync('git commit -F -', { input: msg + '\n', stdio: 'inherit' });
+  // stdin must be a pipe so `input` is actually fed; with stdio:'inherit'
+  // git blocks forever reading the real terminal (the "reading log message
+  // from standard input" hang). stdout/stderr still inherit the terminal.
+  execSync('git commit -F -', { input: msg + '\n', stdio: ['pipe', 'inherit', 'inherit'] });
 }
 
 function gitTag(name, msg) {
-  execSync(`git tag -a ${name} -F -`, { input: msg + '\n', stdio: 'inherit' });
+  execSync(`git tag -a ${name} -F -`, { input: msg + '\n', stdio: ['pipe', 'inherit', 'inherit'] });
 }
 
 function hasStagedChanges() {
