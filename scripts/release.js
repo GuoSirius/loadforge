@@ -30,10 +30,11 @@ const bumpArgIndex = process.argv.indexOf('--bump');
 const bumpArg = bumpArgIndex >= 0 ? process.argv[bumpArgIndex + 1] : null;
 
 function git(cmd, capture = false) {
-  return execSync(`git ${cmd}`, {
+  const out = execSync(`git ${cmd}`, {
     encoding: 'utf8',
     stdio: capture ? 'pipe' : 'inherit',
-  }).trim();
+  });
+  return out == null ? '' : out.trim();
 }
 
 function gitCommit(msg) {
