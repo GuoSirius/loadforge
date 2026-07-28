@@ -1,0 +1,6 @@
+# Keep the SEA single-executable binaries and the raw blob out of the npm
+# tarball — they are distributed via GitHub Releases instead. The published
+# package ships the CLI bundle (dist/cli.bundle.cjs) and the dual-format
+# library entry points (dist/index.mjs, dist/index.cjs).
+dist/loadforge-*
+dist/sea-prep.blob

@@ -26,8 +26,13 @@ service holds up before real users do.
   HTTP method, payload, custom headers.
 - **Single executable** — build a cross-platform binary via Node's official
   Single Executable Applications (SEA) feature; also published to npm.
-- **Live + summarized metrics** — RPS, 2xx/3xx, 4xx, 5xx, timeouts, and latency
-  p50/p95/p99 (console, JSON, or CSV).
+- **Dual package (ESM + CJS)** — import it from modern ESM projects or legacy
+  CommonJS projects alike (see below).
+- **One-click release** — `npm run release` drives code review → commit →
+  interactive version pick → tag → changelog → push to both remotes → npm
+  publish, with live progress.
+- **Automated changelog & code review** — every push regenerates the changelog
+  and runs the review gate in CI; every release shows its changes on GitHub.
 
 ## Install
 
@@ -43,14 +48,34 @@ For real-browser mode:
 npm i playwright && npx playwright install chromium
 ```
 
+### Use as a library (ESM or CJS)
+
+```js
+// ESM
+import { buildHeaders, PROFILES, requiresOwnTargetConfirmation } from 'loadforge';
+
+// CommonJS
+const { buildHeaders, PROFILES, requiresOwnTargetConfirmation } = require('loadforge');
+
+const headers = buildHeaders({ 'X-Tenant': 'self-test' });
+console.log(PROFILES.extreme);
+```
+
 ## Build from source
 
 Requires Node ≥ 24.
 
 ```bash
 npm ci
-npm run build          # -> dist/cli.bundle.js + dist/loadforge-<os>-<arch>
+npm run build           # -> dist/cli.bundle.cjs + dist/loadforge-<os>-<arch> (SEA exe)
 ./dist/loadforge-linux-x64 --help
+```
+
+Library-only bundles (no executable) can be built separately:
+
+```bash
+npm run build:lib       # -> dist/index.mjs + dist/index.cjs
+npm run build:cli       # -> dist/cli.bundle.cjs (CLI entry for the npm package)
 ```
 
 ## Usage
@@ -94,17 +119,62 @@ loadforge -t http://localhost:8080/api -m POST --payload '{"x":1}' --json -d 30s
 | `--dry-run` | false | Print resolved config, send no traffic |
 | `-h, --help` | — | Help |
 
-## Publish (maintainers)
+## One-click release (`npm run release`)
 
-Tagging a release triggers the GitHub workflow: cross-platform binaries are
-built and attached to the GitHub release, and the package is published to npm.
+The maintainer runs this locally. It walks through every release step and shows
+live progress, aborting on any failure:
 
-```bash
-npm version patch
-git push && git push --tags
+```
+[1/6] Code review (abort on failure)............ runs `scripts/review.js`
+[2/6] Checking working tree...................... if dirty, prompts for a commit message
+[3/6] Selecting version.......................... interactive ↑/↓ (default patch),
+                                                     shows current → target
+[4/6] Generating changelog....................... updates CHANGELOG.md
+[5/6] Tagging vX.Y.Z............................. git tag -a vX.Y.Z
+[6/6] Push & publish............................. push origin(gitee) + github, then npm publish
 ```
 
-Requires `NPM_TOKEN` and `GITHUB_TOKEN` secrets in the repo.
+Flags (for CI / automation / dry runs):
+
+```bash
+npm run release -- --dry-run           # show the full plan, run nothing destructive
+npm run release -- --bump minor        # skip the interactive selector
+npm run release -- --yes               # accept the default (patch) without prompting
+```
+
+Interactive selector example:
+
+```
+Select release version  (↑/↓ move · Enter confirm · Ctrl+C cancel)
+  current: 0.1.0
+> patch         →  0.1.1
+  minor         →  0.2.0
+  major         →  1.0.0
+  prerelease    →  0.1.1-pre.0
+```
+
+## Repository remotes
+
+This project is mirrored to two providers:
+
+```bash
+origin   ->  https://gitee.com/siriussupreme/loadforge.git   (gitee)
+github   ->  https://github.com/GuoSirius/loadforge.git      (github)
+```
+
+`npm run release` pushes the tag and code to **both** remotes, so the GitHub
+Actions release workflow (cross-platform binaries + npm publish) and the gitee
+mirror stay in sync.
+
+## CI & Release automation
+
+- **CI** (`ci.yml`) — on every push to `main`, runs the automated code review
+  (static checks + test suite) and regenerates `CHANGELOG.md`, committing it
+  back with `[skip ci]`.
+- **Release** (`release.yml`) — on a `v*` tag, builds the SEA executables for
+  Linux x64/arm64, macOS arm64 and Windows x64, attaches them to the GitHub
+  release (with this release's changelog as the notes), and publishes the
+  package to npm. Requires `NPM_TOKEN` and `GITHUB_TOKEN` secrets.
 
 ## License
 

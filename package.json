@@ -6,7 +6,15 @@
   "bin": {
     "loadforge": "dist/cli.bundle.cjs"
   },
-  "main": "dist/cli.bundle.cjs",
+  "main": "dist/index.cjs",
+  "module": "dist/index.mjs",
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "dist"
   ],
@@ -14,8 +22,14 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "node scripts/build-sea.js",
-    "test": "node --test test/"
+    "build": "node scripts/build-lib.js && node scripts/build-sea.js",
+    "build:lib": "node scripts/build-lib.js",
+    "build:cli": "node scripts/build-cli.js",
+    "test": "node --test test/tool.test.js",
+    "review": "node scripts/review.js",
+    "changelog": "node scripts/changelog.js",
+    "release": "node scripts/release.js",
+    "prepublishOnly": "node scripts/build-lib.js && node scripts/build-cli.js"
   },
   "keywords": [
     "load-test",
@@ -36,6 +50,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/your-org/loadforge.git"
-  }
+    "url": "git+https://github.com/GuoSirius/loadforge.git"
+  },
+  "prepublishOnly": "node scripts/build-lib.js"
 }
