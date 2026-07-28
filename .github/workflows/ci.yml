@@ -3,17 +3,50 @@ name: CI
 on:
   push:
     branches: [main, master]
+    tags-ignore: ['v*']
   pull_request:
 
+permissions:
+  contents: write
+
 jobs:
+  # Code review gate — runs on every push to the main branch (i.e. to GitHub).
+  # Performs the automated review (static checks + tests) and refreshes the
+  # changelog, committing it back. The commit uses [skip ci] so it does not
+  # re-trigger this workflow.
+  review:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Code review (lint + tests, abort on failure)
+        run: node scripts/review.js
+      - name: Generate changelog
+        run: node scripts/changelog.js
+      - name: Commit changelog back
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet CHANGELOG.md; then
+            git add CHANGELOG.md
+            git commit -m "chore: update changelog [skip ci]"
+            git push origin HEAD:${{ github.ref_name }}
+          fi
+
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: npm ci
       - run: npm test
-      - name: Build single executable (smoke)
-        run: npm run build

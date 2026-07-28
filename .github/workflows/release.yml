@@ -24,6 +24,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -42,6 +44,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -51,10 +55,19 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+      - name: Generate release notes (this release only)
+        run: |
+          PREV=$(git tag --sort=-v:refname | sed -n '2p')
+          if [ -n "$PREV" ]; then
+            node scripts/changelog.js --release-notes --released --since "$PREV"
+          else
+            node scripts/changelog.js --release-notes --released
+          fi
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
           files: artifacts/loadforge-*
+          body_path: dist/RELEASE_NOTES.md
       - name: Publish to npm
         run: npm ci && npm publish --access public
         env:
