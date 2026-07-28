@@ -57,18 +57,18 @@ jobs:
           merge-multiple: true
       - name: Generate release notes (this release only)
         run: |
+          # PREV = the tag just before this one. On the very first release
+          # there is no previous tag, so fall back to the root commit so the
+          # notes cover the full history instead of coming out empty.
           PREV=$(git tag --sort=-v:refname | sed -n '2p')
-          if [ -n "$PREV" ]; then
-            node scripts/changelog.js --release-notes --released --since "$PREV"
-          else
-            node scripts/changelog.js --release-notes --released
+          if [ -z "$PREV" ]; then
+            PREV=$(git rev-list --max-parents=0 HEAD)
           fi
+          node scripts/changelog.js --release-notes --released --since "$PREV"
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
           files: artifacts/loadforge-*
           body_path: dist/RELEASE_NOTES.md
-      - name: Publish to npm
-        run: npm ci && npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # npm publish is performed by the local `npm run release` flow, so we do
+      # NOT publish here — that would double-publish the same version.
