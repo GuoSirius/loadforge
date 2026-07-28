@@ -6,7 +6,7 @@
 //   3. version select   -> interactive (↑/↓) default patch, shows current→target
 //   4. changelog        -> update CHANGELOG.md for this release
 //   5. tag              -> git tag -a vX.Y.Z
-//   6. push & publish   -> push origin(gitee) + github, then npm publish
+//   6. push & publish   -> push origin(github), then npm publish
 //
 // Flags for automation / CI / local testing:
 //   --dry-run   show the plan + run review/changelog preview, but do NOT
@@ -253,16 +253,14 @@ async function main() {
   console.log('\n[6/6] Push & publish...');
   if (DRY) {
     console.log('  (dry-run) would run:');
-    console.log('    git push origin main --tags   # gitee');
-    console.log('    git push github main --tags   # github');
+    console.log('    git push origin main --tags   # github');
     console.log('    npm publish --access public');
     console.log('\n=== dry-run complete ===');
     process.exit(0);
   }
 
-  const pushOrigin = run('git push origin main --tags');
-  const pushGithub = run('git push github main --tags');
-  if (pushOrigin && pushGithub) {
+  const pushed = run('git push origin main --tags');
+  if (pushed) {
     run('npm publish --access public');
   } else {
     console.error('\n⚠️ Push failed — skipping npm publish to keep the registry in sync.');

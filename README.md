@@ -131,7 +131,7 @@ live progress, aborting on any failure:
                                                      shows current → target
 [4/6] Generating changelog....................... updates CHANGELOG.md
 [5/6] Tagging vX.Y.Z............................. git tag -a vX.Y.Z
-[6/6] Push & publish............................. push origin(gitee) + github, then npm publish
+[6/6] Push & publish............................. push origin(github), then npm publish
 ```
 
 Flags (for CI / automation / dry runs):
@@ -155,16 +155,14 @@ Select release version  (↑/↓ move · Enter confirm · Ctrl+C cancel)
 
 ## Repository remotes
 
-This project is mirrored to two providers:
+This project is hosted on GitHub:
 
 ```bash
-origin   ->  https://gitee.com/siriussupreme/loadforge.git   (gitee)
-github   ->  https://github.com/GuoSirius/loadforge.git      (github)
+origin   ->  https://github.com/GuoSirius/loadforge.git   (github)
 ```
 
-`npm run release` pushes the tag and code to **both** remotes, so the GitHub
-Actions release workflow (cross-platform binaries + npm publish) and the gitee
-mirror stay in sync.
+`npm run release` pushes the tag and code to the **github** remote, triggering
+the GitHub Actions release workflow (cross-platform binaries + npm publish).
 
 ## CI & Release automation
 
