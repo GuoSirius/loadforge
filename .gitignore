@@ -3,3 +3,4 @@ dist/
 *.log
 loadforge-report-*.json
 loadforge-report-*.csv
+.workbuddy/
