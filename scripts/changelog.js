@@ -102,23 +102,47 @@ if (RELEASE_NOTES) {
   console.log('Wrote dist/RELEASE_NOTES.md');
 }
 
-// Cumulative CHANGELOG.md - header + newest entry first, previous entries after.
-const entry = '\n## [' + entryTitle + '] - ' + today + '\n\n' + bullets.join('\n') + '\n';
+// Cumulative CHANGELOG.md — preserve every past entry and PREPEND the new
+// one, so nothing is ever overwritten. Re-running is idempotent: an existing
+// block with the same title is replaced (not duplicated), and a pending
+// "Unreleased" block is consumed when a real version is cut.
+const entry = '## [' + entryTitle + '] - ' + today + '\n\n' + bullets.join('\n') + '\n';
 
 let existing = existsSync('CHANGELOG.md') ? readFileSync('CHANGELOG.md', 'utf8') : '';
 
-function rebuild() {
-  let rest = existing;
-  if (rest.startsWith('# Changelog')) rest = rest.replace(/^# Changelog\n*/, '');
-  // Drop placeholder / Unreleased blocks; keep only real released versions,
-  // and always prepend the fresh entry.
-  rest = rest.replace(/## \[([^\]]+)\][\s\S]*?(?=\n## \[|$)/g, (block, label) => {
-    if (label === 'Unreleased') return '';
-    if (label.startsWith('v') && !git(`tag -l ${label}`)) return '';
-    return block;
-  });
-  return '# Changelog\n' + entry + rest;
+function parseChangelog(text) {
+  const lines = text.split('\n');
+  const header = [];
+  const blocks = [];
+  let cur = null;
+  for (const line of lines) {
+    if (line.startsWith('## [')) {
+      if (cur) blocks.push(cur);
+      cur = [line];
+    } else if (cur) {
+      cur.push(line);
+    } else {
+      header.push(line);
+    }
+  }
+  if (cur) blocks.push(cur);
+  return { header: header.join('\n'), blocks };
 }
 
-writeFileSync('CHANGELOG.md', rebuild());
+function blockTitle(lines) {
+  const m = /^## \[([^\]]+)\]/.exec(lines[0]);
+  return m ? m[1] : null;
+}
+
+const { header, blocks } = parseChangelog(existing);
+const kept = blocks.filter((b) => {
+  const t = blockTitle(b);
+  if (t === entryTitle) return false; // replace any prior copy of this entry
+  if (entryTitle.startsWith('v') && t === 'Unreleased') return false; // version consumes Unreleased
+  return true;
+});
+
+const headerText = header.trim() ? header.replace(/\s+$/, '') : '# Changelog';
+const out = [headerText, entry.trimEnd(), ...kept.map((b) => b.join('\n').trimEnd())].join('\n\n') + '\n';
+writeFileSync('CHANGELOG.md', out);
 console.log(`Updated CHANGELOG.md (${heading}).`);
