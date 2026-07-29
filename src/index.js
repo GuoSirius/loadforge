@@ -12,4 +12,10 @@
 export { PROFILES, DEFAULT_PROFILE } from './config/profiles.js';
 export { requiresOwnTargetConfirmation } from './core/guard.js';
 export { buildHeaders, FINGERPRINT_COUNT } from './core/browser-sim.js';
+export {
+  randomClientIp,
+  randomPublicIpV4,
+  randomPublicIpV6,
+  isIpLiteral,
+} from './core/ip-spoof.js';
 export { Histogram, Reporter } from './core/reporter.js';

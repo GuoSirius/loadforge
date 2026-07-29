@@ -4,14 +4,39 @@
 //   - browser (--browser): real headless Chromium via Playwright
 
 import { buildHeaders } from './browser-sim.js';
+import { randomClientIp, isIpLiteral } from './ip-spoof.js';
 import { Histogram } from './reporter.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Resolve the application-layer client IP for a single request based on config.
+//   off    -> null  (no XFF/X-Real-IP set; target sees real source by default)
+//   random -> a fresh random public IP every call
+//   pool   -> a random pick from a lazily-built per-worker IP pool (simulates N
+//             distinct but stable clients); pool size via config.spoofIpPool
+//   <ip>   -> a literal IP the caller supplied (already validated in cli.js)
+function resolveClientIp(config) {
+  const mode = config.spoofIp || 'off';
+  if (mode === 'off') return null;
+  if (mode === 'random') return randomClientIp({ v6: !!config.spoofIpv6 });
+  if (mode === 'pool') {
+    if (!config.__ipPool) {
+      const size = Math.max(2, Number(config.spoofIpPool) || 1024);
+      config.__ipPool = Array.from({ length: size }, () =>
+        randomClientIp({ v6: !!config.spoofIpv6 })
+      );
+    }
+    return config.__ipPool[Math.floor(Math.random() * config.__ipPool.length)];
+  }
+  // literal IP (validated upstream; fall back to random just in case)
+  return isIpLiteral(mode) ? mode : randomClientIp({ v6: !!config.spoofIpv6 });
+}
+
 async function doRequest(config, hist) {
   const t0 = performance.now();
   try {
-    const headers = buildHeaders(config.headers || {}, config.json === true);
+    const clientIp = resolveClientIp(config);
+    const headers = buildHeaders(config.headers || {}, config.json === true, clientIp);
     const ctrl = new AbortController();
     const to = setTimeout(() => ctrl.abort(), config.timeoutMs);
     const isBody = config.method !== 'GET' && config.method !== 'HEAD' && config.payload;
@@ -49,10 +74,22 @@ async function runBrowserMode(config, c, hist, send, start, end, rampMs, gap) {
   const browser = await pw.chromium.launch({ args: ['--no-sandbox'] });
   const ctx = await browser.newContext();
   const pageCount = Math.min(config.concurrency, 50); // cap tabs to avoid OOM
+  const spoof = config.spoofIp && config.spoofIp !== 'off';
   const pages = [];
   for (let i = 0; i < pageCount; i++) {
     const p = await ctx.newPage();
     p.__busy = false;
+    if (spoof) {
+      // each virtual tab = one client; give it a stable random IP for its life
+      const ip = randomClientIp({ v6: !!config.spoofIpv6 });
+      await p.route('**/*', (route) => {
+        const headers = { ...route.request().headers() };
+        headers['x-forwarded-for'] = ip;
+        headers['x-real-ip'] = ip;
+        headers['x-client-ip'] = ip;
+        route.continue({ headers });
+      });
+    }
     pages.push(p);
   }
   let lastLaunch = 0;

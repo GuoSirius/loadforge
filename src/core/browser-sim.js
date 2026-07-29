@@ -56,8 +56,12 @@ function pick(arr) {
  * Build a realistic request header set.
  * @param {object} [overrides] explicit headers to merge on top (CLI --headers)
  * @param {boolean} [json] use JSON Accept (for API targets)
+ * @param {string|null} [clientIp] application-layer client IP to advertise via
+ *   X-Forwarded-For / X-Real-IP / X-Client-IP (null = do not set). See
+ *   src/core/ip-spoof.js for scope & limits — this never changes the TCP source
+ *   IP, only the headers your target app reads.
  */
-export function buildHeaders(overrides = {}, json = false) {
+export function buildHeaders(overrides = {}, json = false, clientIp = null) {
   const fp = pick(POOL);
   const h = {
     'accept': json ? ACCEPT_ANY : ACCEPT_HTML,
@@ -75,6 +79,13 @@ export function buildHeaders(overrides = {}, json = false) {
     h['sec-ch-ua'] = fp.secChUa;
     h['sec-ch-ua-mobile'] = fp.platform === '"iOS"' ? '?1' : '?0';
     h['sec-ch-ua-platform'] = fp.platform;
+  }
+  // advertise a (possibly spoofed) client IP at the app layer, then let
+  // explicit --headers overrides win so a user can force their own value
+  if (clientIp) {
+    h['x-forwarded-for'] = clientIp;
+    h['x-real-ip'] = clientIp;
+    h['x-client-ip'] = clientIp;
   }
   // merge explicit overrides last so user values win
   for (const [k, v] of Object.entries(overrides)) {

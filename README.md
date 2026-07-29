@@ -9,8 +9,13 @@ service holds up before real users do.
 > ⚠️ **Ethical use only.** `loadforge` is built for testing **your own**
 > infrastructure. Do not aim it at third-party sites. Running against a public
 > host is blocked unless you explicitly pass `--i-own-this-target` to confirm
-> ownership/authorization. The tool provides **no** IP spoofing, botnet, or
-> amplification features — by design.
+> ownership/authorization.
+>
+> The tool supports **application-layer client-IP spoofing** (`--spoof-ip`) so
+> your target *app* sees a randomized/fake client IP — useful to validate your
+> own rate-limit, geo, and multi-tenant logic. This only sets `X-Forwarded-For`
+> / `X-Real-IP` headers; it does **not** hide the real TCP source IP, and the
+> tool provides **no** network-layer IP spoofing, botnets, or amplification.
 
 ## Features
 
@@ -20,6 +25,14 @@ service holds up before real users do.
 - **Realistic browser fingerprinting** — rotating User-Agents, `sec-ch-ua`,
   `sec-fetch-*`, `accept-language`, etc., so traffic looks like genuine users
   (great for validating your own anti-bot / rate-limit defenses).
+- **Application-layer client-IP spoofing** (`--spoof-ip`) — advertise a
+  per-request randomized `X-Forwarded-For` / `X-Real-IP` / `X-Client-IP` so your
+  target *app* sees distinct fake client IPs. **Defaults to `pool`** (on by
+  default — a plain run already hides the real client IP). Modes: `random` (fresh
+  IP each request), `pool` (random pick from a stable N-IP pool), `off` (disabled),
+  or a fixed `<ip>`. Optional `--spoof-ipv6` for IPv6. Great for testing your own
+  rate-limit / geo / multi-tenant logic. **App-layer only** — never changes the
+  real TCP source IP.
 - **Real-browser mode** (`--browser`) — optional headless Chromium via
   Playwright for the most authentic request shape.
 - **Configurable attack profile** — concurrency, total RPS, duration, ramp-up,
@@ -52,13 +65,27 @@ npm i playwright && npx playwright install chromium
 
 ```js
 // ESM
-import { buildHeaders, PROFILES, requiresOwnTargetConfirmation } from 'loadforge';
+import {
+  buildHeaders,
+  PROFILES,
+  requiresOwnTargetConfirmation,
+  randomClientIp,
+  isIpLiteral,
+} from 'loadforge';
 
 // CommonJS
-const { buildHeaders, PROFILES, requiresOwnTargetConfirmation } = require('loadforge');
+const {
+  buildHeaders,
+  PROFILES,
+  requiresOwnTargetConfirmation,
+  randomClientIp,
+  isIpLiteral,
+} = require('loadforge');
 
-const headers = buildHeaders({ 'X-Tenant': 'self-test' });
+// build a realistic header set advertised as a random client IP (app layer only)
+const headers = buildHeaders({ 'X-Tenant': 'self-test' }, false, randomClientIp());
 console.log(PROFILES.extreme);
+console.log(isIpLiteral('203.0.113.7')); // true
 ```
 
 ## Build from source
@@ -95,7 +122,21 @@ loadforge -t http://localhost:8080 --browser -c 8 -d 1m
 
 # API load test with POST + report
 loadforge -t http://localhost:8080/api -m POST --payload '{"x":1}' --json -d 30s --report json
+
+# hide the real client IP from the app layer: random IP per request
+loadforge -t http://localhost:8080 -d 30s --spoof-ip random
+
+# simulate N distinct clients via a stable IP pool (e.g. rate-limit testing)
+loadforge -t http://localhost:8080 -d 30s --spoof-ip pool --spoof-ip-pool 500
+
+# force a specific client IP (e.g. to test geo / allow-list logic)
+loadforge -t http://localhost:8080 -d 30s --spoof-ip 203.0.113.45
 ```
+
+> ⚠️ `--spoof-ip` is **on by default** (pool mode). It only changes the IP your
+> *application* reads from request headers — the server's connection / firewall
+> logs still record your real source IP. It is not a proxy / VPN substitute.
+> Pass `--spoof-ip off` to disable.
 
 ### Parameters
 
@@ -116,6 +157,9 @@ loadforge -t http://localhost:8080/api -m POST --payload '{"x":1}' --json -d 30s
 | `--browser` | false | Real headless Chromium (Playwright) |
 | `--report` | — | `json` \| `csv` report file |
 | `--i-own-this-target` | false | Confirm ownership for public hosts |
+| `--spoof-ip` | `pool` | App-layer client IP: `pool` (default) \| `random` \| `off` \| `<ip>` |
+| `--spoof-ipv6` | false | Generate IPv6 client addresses in random/pool mode |
+| `--spoof-ip-pool` | `1024` | Pool size for `pool` mode (min 2) |
 | `--dry-run` | false | Print resolved config, send no traffic |
 | `-h, --help` | — | Help |
 

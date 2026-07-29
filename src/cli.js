@@ -8,6 +8,7 @@ import os from 'node:os';
 import { parseArgs } from 'node:util';
 import { PROFILES, DEFAULT_PROFILE } from './config/profiles.js';
 import { requiresOwnTargetConfirmation } from './core/guard.js';
+import { isIpLiteral } from './core/ip-spoof.js';
 
 const HELP = `
 loadforge — pre-launch load & stress self-test toolkit (own sites only)
@@ -33,6 +34,15 @@ Request:
       --headers <h:v>       Extra header, repeatable, e.g. --headers "X-Key: 1"
       --json                Use JSON Accept header (API targets)
       --browser             Use real headless Chromium (Playwright) per request
+      --spoof-ip <mode>     Application-layer client IP advertised to the target
+                            app via X-Forwarded-For / X-Real-IP / X-Client-IP.
+                            pool (default) | random | off | <ip literal>.
+                            Per-request randomized IP — great for testing your own
+                            rate-limit / geo / multi-tenant logic.
+                            NOTE: only affects headers the app reads, NOT the real
+                            TCP source IP. See README for the full caveat.
+      --spoof-ipv6          Generate IPv6 client addresses in random/pool mode.
+      --spoof-ip-pool <n>   Pool size for 'pool' mode (default 1024).
 
 Output:
       --report <format>     Write report file: json | csv
@@ -102,6 +112,9 @@ async function main() {
       'i-own-this-target': { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
       headers: { type: 'string', multiple: true },
+      'spoof-ip': { type: 'string' },
+      'spoof-ipv6': { type: 'boolean', default: false },
+      'spoof-ip-pool': { type: 'string' },
       max: { type: 'boolean', default: false },
       json: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
@@ -149,6 +162,24 @@ async function main() {
   const payload = values.payload || null;
   const headers = parseHeaders(values.headers);
 
+  // resolve + validate application-layer client-IP spoofing
+  // default to 'pool' so a plain run already hides the real client IP
+  let spoofIp = values['spoof-ip'] || 'pool';
+  if (spoofIp === 'off' && values['spoof-ipv6']) spoofIp = 'random'; // v6 implies random
+  const SPOOF_MODES = ['off', 'random', 'pool'];
+  if (!SPOOF_MODES.includes(spoofIp) && !isIpLiteral(spoofIp)) {
+    console.error(
+      `Error: --spoof-ip must be off | random | pool | <ip literal>, got "${spoofIp}".\n`
+    );
+    process.exit(1);
+  }
+  const spoofIpv6 = !!values['spoof-ipv6'];
+  const spoofIpPool = values['spoof-ip-pool'] ? parseInt(values['spoof-ip-pool'], 10) : 1024;
+  if (spoofIp === 'pool' && (!Number.isFinite(spoofIpPool) || spoofIpPool < 2)) {
+    console.error('Error: --spoof-ip-pool must be an integer >= 2.\n');
+    process.exit(1);
+  }
+
   let workers = base.workers;
   if (values.max) workers = os.cpus().length;
   else if (values.workers) workers = parseInt(values.workers, 10);
@@ -164,6 +195,9 @@ async function main() {
     method,
     payload,
     headers,
+    spoofIp,
+    spoofIpv6,
+    spoofIpPool,
     browser: values.browser,
     json: values.json,
     timeoutMs: base.timeoutMs,
@@ -174,7 +208,10 @@ async function main() {
   console.log(
     `target=${config.target} workers=${config.workers} concurrency=${config.concurrency} ` +
       `rate=${config.rate || 'unlimited'} duration=${config.durationSec}s ` +
-      `mode=${config.browser ? 'browser(playwright)' : 'fingerprint'}`
+      `mode=${config.browser ? 'browser(playwright)' : 'fingerprint'}` +
+      (config.spoofIp && config.spoofIp !== 'off'
+        ? ` clientIp=${config.spoofIp}${config.spoofIpv6 ? '(v6)' : ''}`
+        : '')
   );
 
   if (values['dry-run']) {
