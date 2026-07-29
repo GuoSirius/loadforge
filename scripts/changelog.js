@@ -37,6 +37,20 @@ function git(cmd) {
   }
 }
 
+function getRepoUrl() {
+  try {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    if (pkg.repository?.url) {
+      return pkg.repository.url.replace(/^git\+/, '').replace(/\.git$/, '');
+    }
+  } catch {}
+  const remote = git('remote get-url origin');
+  if (remote) return remote.replace(/\.git$/, '');
+  return '';
+}
+
+const repoUrl = getRepoUrl();
+
 // current version from package.json
 let version = '0.0.0';
 try {
@@ -45,8 +59,15 @@ try {
 
 const lastTag = git('describe --tags --abbrev=0');
 const range = sinceTag ? `${sinceTag}..HEAD` : lastTag ? `${lastTag}..HEAD` : '';
-const log = range ? git(`log ${range} --pretty=format:%s`) : git('log --pretty=format:%s');
-const lines = log ? log.split('\n').map((s) => s.trim()).filter(Boolean) : [];
+const log = range
+  ? git(`log ${range} --pretty=format:%h%x20%s`)
+  : git('log --pretty=format:%h%x20%s');
+const commits = log
+  ? log.split('\n').map((line) => {
+      const idx = line.indexOf(' ');
+      return { hash: line.slice(0, idx), subject: line.slice(idx + 1).trim() };
+    }).filter((c) => c.subject)
+  : [];
 
 const GROUPS = {
   feat: 'Features',
@@ -57,25 +78,48 @@ const GROUPS = {
   test: 'Tests',
   chore: 'Chores',
   build: 'Build',
-  ci: 'CI',
+  ci: 'CI/CD',
 };
 const items = { feat: [], fix: [], perf: [], refactor: [], docs: [], test: [], chore: [], build: [], ci: [] };
 const other = [];
 
-for (const l of lines) {
-  const m = /^(\w+)(\([^)]*\))?!?:\s*(.*)$/.exec(l);
-  const body = m ? (m[3].trim() || l) : l;
-  if (m && items[m[1]]) items[m[1]].push(body);
-  else other.push(l);
+for (const c of commits) {
+  const m = /^(\w+)(\([^)]*\))?(!)?:\s*(.*)$/.exec(c.subject);
+  if (!m || !items[m[1]]) {
+    other.push(c);
+    continue;
+  }
+  const scope = m[2] ? m[2].slice(1, -1) : '';
+  const breaking = m[3] === '!';
+  const desc = m[4].trim();
+  const body = scope ? `${scope}: ${desc}` : desc;
+  items[m[1]].push({ body, hash: c.hash, breaking });
 }
 
-const bullets = [];
-for (const key of Object.keys(GROUPS)) {
-  for (const it of items[key]) bullets.push(`- ${it}`);
+function hashLink(hash) {
+  if (repoUrl) return `([${hash}](${repoUrl}/commit/${hash}))`;
+  return `(${hash})`;
 }
-for (const it of other) bullets.push(`- ${it}`);
 
-if (bullets.length === 0) {
+function bullet(c) {
+  const prefix = c.breaking ? '**BREAKING CHANGE:** ' : '';
+  return `- ${prefix}${c.body} ${hashLink(c.hash)}`;
+}
+
+const groupOrder = Object.keys(GROUPS);
+const sections = [];
+for (const key of groupOrder) {
+  if (items[key].length === 0) continue;
+  sections.push(`### ${GROUPS[key]}`);
+  for (const c of items[key]) sections.push(bullet(c));
+}
+if (other.length > 0) {
+  sections.push('### Others');
+  for (const c of other) sections.push(bullet(c));
+}
+const groupedBody = sections.join('\n');
+
+if (sections.length === 0) {
   if (RELEASE_NOTES) {
     mkdirSync('dist', { recursive: true });
     writeFileSync('dist/RELEASE_NOTES.md', 'No notable changes.\n');
@@ -95,7 +139,7 @@ const heading = isReleased ? 'Unreleased' : 'v' + version;
 const entryTitle = heading === 'Unreleased' ? 'Unreleased' : 'v' + version;
 
 // Release-notes body (this release's changes only) for the GitHub release.
-const notesBody = `## What is changed in v${version}\n\n` + bullets.join('\n') + '\n';
+const notesBody = `## What is changed in v${version}\n\n` + groupedBody + '\n';
 if (RELEASE_NOTES) {
   mkdirSync('dist', { recursive: true });
   writeFileSync('dist/RELEASE_NOTES.md', notesBody);
@@ -106,7 +150,7 @@ if (RELEASE_NOTES) {
 // one, so nothing is ever overwritten. Re-running is idempotent: an existing
 // block with the same title is replaced (not duplicated), and a pending
 // "Unreleased" block is consumed when a real version is cut.
-const entry = '## [' + entryTitle + '] - ' + today + '\n\n' + bullets.join('\n') + '\n';
+const entry = '## [' + entryTitle + '] - ' + today + '\n\n' + groupedBody + '\n';
 
 let existing = existsSync('CHANGELOG.md') ? readFileSync('CHANGELOG.md', 'utf8') : '';
 
