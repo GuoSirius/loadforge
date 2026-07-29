@@ -1,6 +1,6 @@
 {
   "name": "loadforge",
-  "version": "0.1.3",
+  "version": "1.0.0",
   "description": "Pre-launch load & stress self-test toolkit for your own sites. Realistic browser-like traffic, parallel full-load engine, cross-platform single executable.",
   "type": "module",
   "bin": {

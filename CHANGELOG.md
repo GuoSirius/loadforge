@@ -1,5 +1,12 @@
 # Changelog
 
+## [v1.0.0] - 2026-07-29
+
+### Features
+- spoof-ip: add application-layer client-IP randomization (default pool) ([4c960d7](https://github.com/GuoSirius/loadforge/commit/4c960d7))
+### Documentation
+- update ([4270cbd](https://github.com/GuoSirius/loadforge/commit/4270cbd))
+
 ## [v0.1.3] - 2026-07-29
 
 ### Features
