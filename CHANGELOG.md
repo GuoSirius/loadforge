@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.1.3] - 2026-07-29
+
+### Features
+- changelog: group entries by Conventional Commit type with short hash links ([7693a58](https://github.com/GuoSirius/loadforge/commit/7693a58))
+### Bug Fixes
+- release: push to all configured remotes so origin and github stay in sync ([2f42e01](https://github.com/GuoSirius/loadforge/commit/2f42e01))
+### Documentation
+- update ([a353186](https://github.com/GuoSirius/loadforge/commit/a353186))
+
 ## [v0.1.2] - 2026-07-29
 
 - push to GitHub only; let CI build, draft release, and publish to npm
