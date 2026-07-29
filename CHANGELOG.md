@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.1.2] - 2026-07-29
+
+- push to GitHub only; let CI build, draft release, and publish to npm
+- update
+
 ## [v0.1.1] - 2026-07-28
 
 - point all repository addresses to GitHub
