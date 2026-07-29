@@ -6,7 +6,7 @@
 //   3. version select   -> interactive (↑/↓) default patch, shows current→target
 //   4. changelog        -> update CHANGELOG.md for this release
 //   5. tag              -> git tag -a vX.Y.Z
-//   6. push & publish   -> push origin(github), then npm publish
+//   6. push            -> push to ALL remotes (origin + github mirror); CI builds/releases/publishes
 //
 // Flags for automation / CI / local testing:
 //   --dry-run   show the plan + run review/changelog preview, but do NOT
@@ -253,25 +253,40 @@ async function main() {
     console.log(`  Created tag v${next}.`);
   }
 
-  // 6. push to GitHub only — all building, the GitHub release, and npm publish
-  //    are done by the CI workflow (release.yml) triggered by this tag push.
-  console.log('\n[6/6] Pushing to GitHub (tags)...');
+  // 6. push to ALL configured remotes (the dual-remote gitee/github mirror
+  //    setup), so origin and github never drift apart. Building, the GitHub
+  //    release, and npm publish all run in CI (release.yml) triggered by the
+  //    tag push.
+  console.log('\n[6/6] Pushing to remotes (tags)...');
   if (DRY) {
     console.log('  (dry-run) would run:');
-    console.log('    git push origin main --tags   # github');
+    console.log('    git push <each remote> main --tags');
     console.log('    (build + GitHub release + npm publish happen in CI)');
     console.log('\n=== dry-run complete ===');
     process.exit(0);
   }
 
-  const pushed = run('git push origin main --tags');
-  if (!pushed) {
-    console.error('\n⚠️ Push failed — cannot trigger the CI release.');
+  const remotes = git('remote', true)
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (remotes.length === 0) {
+    console.error('\n⚠️ No git remotes configured — cannot push.');
+    process.exit(1);
+  }
+
+  let okCount = 0;
+  for (const r of remotes) {
+    if (run(`git push ${r} main --tags`)) okCount++;
+  }
+
+  if (okCount === 0) {
+    console.error('\n⚠️ All pushes failed — cannot trigger the CI release.');
     process.exit(1);
   }
 
   console.log(
-    `\n=== pushed v${next} — CI will build, draft the GitHub release, and publish to npm ===`
+    `\n=== pushed v${next} to ${okCount}/${remotes.length} remote(s) — CI will build, draft the GitHub release, and publish to npm ===`
   );
 }
 
