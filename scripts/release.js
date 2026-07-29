@@ -253,25 +253,26 @@ async function main() {
     console.log(`  Created tag v${next}.`);
   }
 
-  // 6. push + publish
-  console.log('\n[6/6] Push & publish...');
+  // 6. push to GitHub only — all building, the GitHub release, and npm publish
+  //    are done by the CI workflow (release.yml) triggered by this tag push.
+  console.log('\n[6/6] Pushing to GitHub (tags)...');
   if (DRY) {
     console.log('  (dry-run) would run:');
     console.log('    git push origin main --tags   # github');
-    console.log('    npm publish --access public');
+    console.log('    (build + GitHub release + npm publish happen in CI)');
     console.log('\n=== dry-run complete ===');
     process.exit(0);
   }
 
   const pushed = run('git push origin main --tags');
-  if (pushed) {
-    run('npm publish --access public');
-  } else {
-    console.error('\n⚠️ Push failed — skipping npm publish to keep the registry in sync.');
+  if (!pushed) {
+    console.error('\n⚠️ Push failed — cannot trigger the CI release.');
     process.exit(1);
   }
 
-  console.log(`\n=== release complete: v${next} ===`);
+  console.log(
+    `\n=== pushed v${next} — CI will build, draft the GitHub release, and publish to npm ===`
+  );
 }
 
 main().catch((e) => {

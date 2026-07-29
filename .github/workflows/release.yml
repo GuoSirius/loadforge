@@ -70,5 +70,9 @@ jobs:
         with:
           files: artifacts/loadforge-*
           body_path: dist/RELEASE_NOTES.md
-      # npm publish is performed by the local `npm run release` flow, so we do
-      # NOT publish here — that would double-publish the same version.
+      - name: Publish to npm
+        # Publishing happens here (CI), not in the local `npm run release`,
+        # so there is a single source of truth for the registry release.
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
